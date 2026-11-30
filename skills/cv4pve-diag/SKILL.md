@@ -15,7 +15,8 @@ names: if you do not know its path, ask.
 - `--output`, `--output-file`, `--settings-file`, `--ignored-issues-file` and `--compliance` go before
   `execute`; `--fast` and `--full` after it.
 - Use the standard profile. `--full` adds S.M.A.R.T., ZFS detail and Ok results, and looks up CVEs on
-  `services.nvd.nist.gov`: use it only when the user asks.
+  `services.nvd.nist.gov` and in the Debian Security Tracker (about 100 MB downloaded): use it only when
+  the user asks.
 - The exit code is 0 even when the report has Critical findings: read the findings, not the exit code. Any
   other code is a failure, with a line starting `ERROR:`.
 - An account that cannot see part of the cluster gets fewer findings, not an error: look for `WC0020` and

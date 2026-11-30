@@ -2,7 +2,7 @@
 
 ---
 
-## [Unreleased]
+## [2.9.0] - 2026-11-30
 
 ### CVE of the Debian packages: `CN0049`, `WN0049`, `WN0050`, `IN0050`
 
