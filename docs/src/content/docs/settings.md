@@ -17,7 +17,7 @@ or as the starting point of a settings file:
 |---|---|---|---|
 | **Fast** | `--fast` | Skips backup content, snapshots and LVM-thin metadata | Quick scan of large clusters |
 | **Standard** | *(default)* | The defaults below | Daily checks |
-| **Full** | `--full` | Also S.M.A.R.T. details, ZFS pool details, NVD CVE lookup (needs internet access) and Ok results | Audits, full verification |
+| **Full** | `--full` | Also S.M.A.R.T. details, ZFS pool details, NVD CVE lookup and Debian Security Tracker checks (need internet access) and Ok results | Audits, full verification |
 
 A `--settings-file` always wins over `--fast` / `--full`.
 
@@ -124,10 +124,15 @@ Orphaned backup files (`WS0003`) are also found only when `Backup.Enabled` is on
 |---|---|---|---|
 | `Cve.NvdEnabled` | `false` | Looks up the CVEs that affect the installed `pve-manager` version in the NVD (National Vulnerability Database). Needs internet access; no API key. | `CN0042`, `WN0042` |
 | `Cve.MinCvssScore` | `7.0` | Ignores CVEs below this CVSS score; `0` reports everything (very noisy). Score ≥ 9.0 is Critical (`CN0042`), anything lower Warning (`WN0042`). | - |
+| `Cve.DebianTrackerEnabled` | `false` | Checks the pending updates of each node against the [Debian Security Tracker](https://security-tracker.debian.org/tracker/): the CVEs an update fixes, and the CVEs of the same packages that Debian has not fixed yet. Needs internet access. | `CN0049`, `WN0049`, `WN0050`, `IN0050` |
+| `Cve.KevEnabled` | `true` | Marks the CVEs listed in the CISA [Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) catalog: an update that fixes one is Critical (`CN0049`), an unfixed one Warning (`WN0050`). | - |
+| `Cve.CacheDirectory` | *(empty)* | Folder for the downloaded files; empty is a `cv4pve-diag` folder in the temporary folder of the system. | - |
+| `Cve.CacheMaxAgeHours` | `24` | Hours a downloaded file is used before it is downloaded again. If the download fails, an older file is used. | - |
+| `Cve.DebianTrackerUrl`, `Cve.DebianMirrorUrl`, `Cve.KevUrl` | Debian and CISA sites | Where the files are downloaded from: set them to use an internal mirror. | - |
 
-The lookup covers Proxmox VE itself (`cpe:2.3:a:proxmox:virtual_environment`). For the Debian packages of
-the nodes run [`debsecan`](https://manpages.debian.org/bookworm/debsecan/debsecan.1.en.html) on each node:
-the Proxmox VE API does not expose the full list of installed packages.
+The NVD lookup covers Proxmox VE itself (`cpe:2.3:a:proxmox:virtual_environment`).
+
+What the CVE checks find, what they cannot see and how to use a mirror: see [CVE checks](/cv4pve-diag/cve/).
 
 ## Health score
 

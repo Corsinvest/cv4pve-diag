@@ -76,7 +76,7 @@ ISO 27001 · **NIS2** · NIS2 Implementing Regulation · **ACN NIS2 Italy** · D
 - **Every format**: Text, HTML, Excel, JSON, Markdown.
 - **Profiles**: `--fast` for a quick scan of a large cluster, `--full` for audits: every optional check, passing checks too.
 - **Ignore rules**: hide the findings you have accepted, and still show them for review when you want.
-- **CVE lookup**: optional NVD check of the installed Proxmox VE version.
+- **CVE lookup**: optional NVD check of the installed Proxmox VE version, and Debian Security Tracker check of the pending updates (with the CISA KEV catalog).
 - **Honest about what it cannot see**: checks the token's privileges first and says in the report what the analysis does not cover.
 - **Keeps running with a node down**: give it more than one host and it uses the first that answers.
 

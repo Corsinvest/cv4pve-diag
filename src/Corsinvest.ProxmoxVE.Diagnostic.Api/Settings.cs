@@ -126,7 +126,7 @@ public class Settings
 
     /// <summary>
     /// Full profile. Every optional check turned on: S.M.A.R.T. details, ZFS pool details,
-    /// NVD CVE lookup (needs internet access) and Ok results, for audits. Thresholds keep their
+    /// NVD CVE lookup and Debian Security Tracker checks (need internet access) and Ok results, for audits. Thresholds keep their
     /// defaults; network thresholds stay disabled (they depend on the link speed).
     /// </summary>
     public static Settings Full()
@@ -135,6 +135,7 @@ public class Settings
         settings.Node.Smart.Enabled = true;
         settings.Node.NodeStorage.ZfsDetail = true;
         settings.Cve.NvdEnabled = true;
+        settings.Cve.DebianTrackerEnabled = true;
         return settings;
     }
 }

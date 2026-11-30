@@ -53,6 +53,32 @@ public partial class DiagnosticEngine
 
     private List<NvdCveEntry>? _nvdCveData;
 
+    // Controls of every CVE finding: NVD (CN0042, WN0042) and Debian Security Tracker (CN0049 to IN0050).
+    private static readonly ComplianceMapping[] _cveControls =
+    [
+        ComplianceControls.Iso27001.A_8_8,
+        ComplianceControls.Nis2.Art_21_e,
+        ComplianceControls.PciDss.R_6_3,
+        ComplianceControls.Gdpr.Art_32_1_b,
+        ComplianceControls.AgId.ABSC_2_3,
+        ComplianceControls.AgId.ABSC_4_1,
+        ComplianceControls.AgId.ABSC_4_4,
+        ComplianceControls.Ens.OP_EXP_4,
+        ComplianceControls.C5.OPS_18,
+        ComplianceControls.Soc2.CC7_1,
+        ComplianceControls.Nist80053.SI_2,
+        ComplianceControls.Nist80053.SI_5,
+        ComplianceControls.Iso27017.CLD_9_5_2,
+        ComplianceControls.Cis.C_7,
+        ComplianceControls.NistCsf.PR_PS_02,
+        ComplianceControls.NistCsf.ID_RA_01,
+        ComplianceControls.Acn.PR_PS_02,
+        ComplianceControls.Acn.ID_RA_08,
+        ComplianceControls.BsiGrundschutz.OPS_1_1_3_A15,
+        ComplianceControls.Nis2Ir.C_6_6,
+        ComplianceControls.Nis2Ir.C_6_10,
+    ];
+
     private async Task FetchCveDataAsync(int pveMajorVersion)
     {
         // pveMajorVersion is currently unused (the NVD query targets the product, not a release).
@@ -201,31 +227,6 @@ public partial class DiagnosticEngine
         var pvePkg = aptVersions.FirstOrDefault(p => p.Package?.Equals("pve-manager", StringComparison.OrdinalIgnoreCase) is true);
         var pveVerStr = pvePkg?.Version ?? "";
 
-        ComplianceMapping[] cveControls =
-        [
-            ComplianceControls.Iso27001.A_8_8,
-            ComplianceControls.Nis2.Art_21_e,
-            ComplianceControls.PciDss.R_6_3,
-            ComplianceControls.Gdpr.Art_32_1_b,
-            ComplianceControls.AgId.ABSC_2_3,
-            ComplianceControls.AgId.ABSC_4_1,
-            ComplianceControls.AgId.ABSC_4_4,
-            ComplianceControls.Ens.OP_EXP_4,
-            ComplianceControls.C5.OPS_18,
-            ComplianceControls.Soc2.CC7_1,
-            ComplianceControls.Nist80053.SI_2,
-            ComplianceControls.Nist80053.SI_5,
-            ComplianceControls.Iso27017.CLD_9_5_2,
-            ComplianceControls.Cis.C_7,
-            ComplianceControls.NistCsf.PR_PS_02,
-            ComplianceControls.NistCsf.ID_RA_01,
-            ComplianceControls.Acn.PR_PS_02,
-            ComplianceControls.Acn.ID_RA_08,
-            ComplianceControls.BsiGrundschutz.OPS_1_1_3_A15,
-            ComplianceControls.Nis2Ir.C_6_6,
-            ComplianceControls.Nis2Ir.C_6_10,
-        ];
-
         // Applicable CVEs: those whose vulnerable range covers the installed pve-manager version.
         var applicable = _nvdCveData
             .Where(cve => CveApplies(cve.Ranges, pveVerStr))
@@ -253,7 +254,7 @@ public partial class DiagnosticEngine
             subContext: "CVE",
             context: DiagnosticResultContext.Node,
             gravityKo: DiagnosticResultGravity.Critical,
-            compliance: cveControls);
+            compliance: _cveControls);
 
         // Warning / Info CVEs → WN0042 (rendered at Warning gravity; mixed Info ones still surface here)
         CreateResultPerItem(
@@ -267,6 +268,6 @@ public partial class DiagnosticEngine
             subContext: "CVE",
             context: DiagnosticResultContext.Node,
             gravityKo: DiagnosticResultGravity.Warning,
-            compliance: cveControls);
+            compliance: _cveControls);
     }
 }
