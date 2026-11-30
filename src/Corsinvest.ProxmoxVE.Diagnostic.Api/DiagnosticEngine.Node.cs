@@ -724,7 +724,9 @@ public partial class DiagnosticEngine
             await CheckNodeDiskAsync(nodeApi, settings, id, fetch);
 
             #region APT Updates
-            // Any pending update is informational; "important" priority updates (security) are Warning
+            // Any pending update is informational; an update of a package with Debian priority "important"
+            // (a core system package) is Warning. The priority says nothing about security: the APT API has
+            // no field that marks a security update.
             var aptUpdate = fetch.AptUpdate;
             var updateCount = aptUpdate.Count();
             CreateResult(
@@ -746,8 +748,8 @@ public partial class DiagnosticEngine
                 subContext: "Update",
                 context: DiagnosticResultContext.Node,
                 gravityKo: DiagnosticResultGravity.Warning,
-                descriptionKo: $"{updateImportantCount} Update Important available",
-                descriptionOk: "No important updates pending",
+                descriptionKo: $"{updateImportantCount} updates available for packages with APT priority 'important' (core system packages)",
+                descriptionOk: "No updates pending for packages with APT priority 'important'",
                 compliance: patchControls);
             #endregion
 
