@@ -2,6 +2,28 @@
 
 ---
 
+## [Unreleased]
+
+### CVE of the Debian packages: `CN0049`, `WN0049`, `WN0050`, `IN0050`
+
+The NVD lookup finds only the CVEs of Proxmox VE itself, while most of the CVEs of a node are in its Debian packages. New checks compare the pending updates of each node with the [Debian Security Tracker](https://security-tracker.debian.org/tracker/) and the CISA Known Exploited Vulnerabilities catalog, one finding for each source package. See the new [CVE checks](https://corsinvest.github.io/cv4pve-diag/cve/) page.
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `CN0049` | Critical | A pending update fixes a CVE that is already exploited |
+| `WN0049` | Warning | A pending update fixes CVEs |
+| `WN0050` | Warning | A package has an exploited CVE that Debian has not fixed yet |
+| `IN0050` | Info | A package has CVEs that Debian has not fixed yet (`unimportant` ones left out) |
+
+- Off by default: `Cve.DebianTrackerEnabled`. The `--full` profile turns it on
+- About 100 MB downloaded (tracker, package index, CISA catalog), kept in a cache folder for 24 hours (`Cve.CacheDirectory`, `Cve.CacheMaxAgeHours`); a failed download uses the previous copy, and with no copy the report gets a `WG0042` finding
+- `Cve.DebianTrackerUrl`, `Cve.DebianMirrorUrl`, `Cve.KevUrl` point to an internal mirror; `Cve.KevEnabled` turns the CISA catalog off
+- Only the packages with a pending update are checked: the Proxmox VE API does not list every installed package. Packages rebuilt by Proxmox (`pmx`), backports and other repositories are skipped
+- Needs `Sys.Modify` on `/nodes`, as `IN0001` and `WN0012`
+
+### Changed
+- `WN0012`: the message says what is counted, updates of packages with APT priority `important` (core system packages), not security updates. The code and the severity do not change: a filter on the text of the message has to be updated
+
 ## [2.8.0] - 2026-10-07
 
 ### Ignore rules: Node and Info

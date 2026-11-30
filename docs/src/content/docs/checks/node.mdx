@@ -20,6 +20,8 @@ Checks run on every node of the cluster. Cross-node checks compare each node wit
 | `WN0012` | Update | <Severity level="Warning" /> | Packages with APT priority `important` available for update |
 | `WN0013` | Reboot | <Severity level="Warning" /> | A newer kernel is installed than the one running: reboot needed |
 | `WN0042`/`CN0042` | CVE | <Severity level="Warning/Critical" /> | A known CVE affects the installed Proxmox VE version |
+| `WN0049`/`CN0049` | CVE | <Severity level="Warning/Critical" /> | A pending update of a Debian package fixes CVEs (Debian Security Tracker); Critical when one of them is in the CISA KEV catalog |
+| `IN0050`/`WN0050` | CVE | <Severity level="Info/Warning" /> | A Debian package with a pending update has CVEs that Debian has not fixed yet (`unimportant` ones left out); Warning when one of them is in the CISA KEV catalog |
 
 ## Consistency across nodes
 

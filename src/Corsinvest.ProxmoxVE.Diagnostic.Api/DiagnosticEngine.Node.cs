@@ -904,6 +904,7 @@ public partial class DiagnosticEngine
 
             #region CVE
             CheckNodeCve(id, aptVersions);
+            await CheckNodeDebianSecurityAsync(id, nodeVersion, aptUpdate);
             #endregion
 
             // TODO: backup history anomaly check, uncomment when BackupHelper.ParseVzdumpLog is available via NuGet.

@@ -36,7 +36,7 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Start here',
-          items: ['getting-started', 'permissions', 'connection', 'reading-the-report', 'ai-agents', 'troubleshooting'],
+          items: ['getting-started', 'permissions', 'connection', 'reading-the-report', 'cve', 'ai-agents', 'troubleshooting'],
         },
         {
           label: 'Checks',

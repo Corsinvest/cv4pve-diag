@@ -28,7 +28,7 @@ permissions: grant the role to the token too, or cv4pve-diag sees an empty clust
 | `Pool.Audit` | `/pool` | Pools | Backup jobs based on pools cannot be resolved to their guests |
 | `Datastore.AllocateSpace` (or `Datastore.Allocate`) | `/storage` | Listing backup files | Backup checks are skipped: see below |
 | `VM.Backup` | `/vms` | Listing backup files | Backup checks are skipped: see below |
-| `Sys.Modify` | `/nodes` | Listing the updates available on each node (`IN0001`, `WN0012`) | Those two checks fail with `WG0042` |
+| `Sys.Modify` | `/nodes` | Listing the updates available on each node (`IN0001`, `WN0012`, and the Debian Security Tracker checks `CN0049` to `IN0050`) | Those checks fail with `WG0042` |
 
 `VM.Backup`, `Datastore.AllocateSpace` and `Sys.Modify` are more than read-only: they also allow
 starting backups, allocating space and changing node settings. If your policy requires a strictly
