@@ -93,6 +93,26 @@ public partial class DiagnosticEngine
             descriptionKo: "Start on boot not enabled",
             descriptionOk: "Start on boot is enabled",
             compliance: []);
+
+        // Start on boot set but the guest is stopped: it was meant to run. HA-managed guests are
+        // left out (HA starts and stops them, onboot is ignored), as is a hibernated VM (WG0015).
+        var onBootResource = _resources.FirstOrDefault(r => r.ResourceType == ClusterResourceType.Vm && r.VmId == vmId);
+        if (config.OnBoot
+            && onBootResource != null
+            && string.IsNullOrWhiteSpace(onBootResource.HaState)
+            && config.Lock != "suspended")
+        {
+            CreateResult(
+                isOk: onBootResource.Status != "stopped",
+                id: id,
+                errorCode: "WG0044",
+                subContext: "StartOnBoot",
+                context: context,
+                gravityKo: DiagnosticResultGravity.Warning,
+                descriptionKo: $"{guest} is stopped but has start on boot enabled: a service expected to run is down",
+                descriptionOk: $"{guest} with start on boot enabled is not stopped",
+                compliance: []);
+        }
         #endregion
 
         #region Protection

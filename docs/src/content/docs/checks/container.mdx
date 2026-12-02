@@ -18,6 +18,8 @@ Checks run on every LXC container. Templates are skipped. Several codes are shar
 | `WG0041` | Config | <Severity level="Warning" /> | Container has raw LXC config entries that bypass PVE abstractions |
 | `IG0014` | Config | <Severity level="Info" /> | Container has no hostname configured |
 | `WG0016` | StartOnBoot | <Severity level="Warning" /> | CT will not start automatically after host reboot |
+| `WG0044` | StartOnBoot | <Severity level="Warning" /> | CT is stopped but has start on boot enabled (HA-managed CTs excluded) |
+| `IG0019` | Config | <Severity level="Info" /> | Another VM or CT has the same name (case ignored) |
 | `IG0011` | Protection | <Severity level="Info" /> | CT protection flag not set |
 | `WG0018` | Hardware | <Severity level="Warning" /> | Disk detached from CT but still in storage |
 
@@ -42,6 +44,7 @@ Checks run on every LXC container. Templates are skipped. Several codes are shar
 | `WG0023` | SnapshotOld | <Severity level="Warning" /> | Snapshots older than configured age |
 | `WG0035` | Snapshot | <Severity level="Warning" /> | Snapshot includes RAM state: wastes disk space and blocks storage migration |
 | `WG0024` | SnapshotCount | <Severity level="Warning" /> | Snapshot count exceeds configured limit |
+| `IG0018` | Snapshot | <Severity level="Info" /> | Mount point on a host directory (bind mount) or host device: the CT cannot be snapshotted, also by AutoSnap |
 
 ## High availability
 

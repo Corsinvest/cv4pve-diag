@@ -85,4 +85,10 @@ Checks on the cluster as a whole: they run once per analysis, whatever node you 
 | `WC0011` | Version | <Severity level="Warning" /> | Online nodes run different Proxmox VE versions: lists the nodes on each version |
 | `WC0012` | Version | <Severity level="Warning" /> | Online nodes run different kernel versions |
 
+## Ceph
+
+| Code | SubContext | Gravity | Description |
+|---|---|---|---|
+| `IC0022` | Ceph | <Severity level="Info" /> | Ceph messenger (`ms_cluster_mode`, `ms_service_mode`, `ms_client_mode`) does not prefer `secure`: Ceph traffic is not encrypted. Unset means the Ceph default `crc secure`. Only when the Proxmox VE Ceph packages are installed; needs `Sys.Audit` on `/` |
+
 Any of these can be hidden with an [ignore rule](/cv4pve-diag/ignored-issues/) on its code.

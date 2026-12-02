@@ -36,7 +36,8 @@ public partial class DiagnosticEngine
                                VmFirewallOptions? Firewall,
                                IReadOnlyList<KeyValue> Pending,
                                IReadOnlyList<VmSnapshot>? Snapshots,
-                               bool? AgentRunning);
+                               bool? AgentRunning,
+                               VmQemuAgentGetFsInfo? FsInfo);
 
     private async Task<VmFetchData> FetchVmDataAsync(ClusterResource item)
     {
@@ -59,7 +60,16 @@ public partial class DiagnosticEngine
                                     .ToSafeSingle(_result, id, DiagnosticResultContext.Qemu, $"guest agent of VM {item.VmId}");
         }
 
-        return new VmFetchData(item, config, firewallTask.Result, pendingTask.Result, snapshotTask.Result, agentRunning);
+        // Asked only of an agent that answers, and only when the threshold is on (WG0045).
+        VmQemuAgentGetFsInfo? fsInfo = null;
+        if (agentRunning == true
+            && (settings.Qemu.GuestFileSystem.Warning > 0 || settings.Qemu.GuestFileSystem.Critical > 0))
+        {
+            fsInfo = await AgentFsInfoAsync(vmApi.Agent.GetFsinfo.GetAsync())
+                            .ToSafeSingle(_result, id, DiagnosticResultContext.Qemu, $"guest file systems of VM {item.VmId}");
+        }
+
+        return new VmFetchData(item, config, firewallTask.Result, pendingTask.Result, snapshotTask.Result, agentRunning, fsInfo);
     }
 
     private async Task CheckVmAsync(bool hasCluster)
@@ -187,6 +197,20 @@ public partial class DiagnosticEngine
                     descriptionOk: "Qemu Agent is running inside the guest",
                     compliance: []);
             }
+
+            // File systems inside the guest, as the agent reports them: a full one stops the
+            // services of the guest while the virtual disk still looks half empty from the host.
+            CheckThreshold(settings.Qemu.GuestFileSystem,
+                           "WG0045",
+                           "CG0045",
+                           DiagnosticResultContext.Qemu,
+                           "Usage",
+                           GuestFileSystems(fetch.FsInfo).Select(a => new ThresholdDataPoint(a.UsedBytes,
+                                                                                            a.TotalBytes,
+                                                                                            id,
+                                                                                            $"Guest file system '{a.MountPoint}'")),
+                           false,
+                           true);
             #endregion
 
             #region Virtio
@@ -722,6 +746,40 @@ public partial class DiagnosticEngine
                 compliance: macControls);
         }
 
+        // Duplicate name check: two guests with the same name are easy to confuse when one is
+        // stopped, migrated, restored or deleted, and break tools that find a guest by name.
+        var guests = _resources.Where(a => a.ResourceType == ClusterResourceType.Vm && !a.IsTemplate).ToList();
+        var duplicateNames = DuplicateGuestNames(guests.Select(a => (a.VmId, a.Name)));
+        foreach (var guest in guests.Where(a => duplicateNames.ContainsKey(a.VmId)))
+        {
+            CreateResult(
+                isOk: false,
+                id: guest.GetWebUrl(),
+                errorCode: "IG0019",
+                subContext: "Config",
+                context: guest.VmType == VmType.Lxc
+                            ? DiagnosticResultContext.Lxc
+                            : DiagnosticResultContext.Qemu,
+                gravityKo: DiagnosticResultGravity.Info,
+                descriptionKo: $"Name '{guest.Name}' is also used by guest(s) {string.Join(", ", duplicateNames[guest.VmId])}: easy to act on the wrong guest",
+                descriptionOk: "",
+                compliance: []);
+        }
+
+        if (duplicateNames.Count == 0)
+        {
+            CreateResult(
+                isOk: true,
+                id: "cluster/vms",
+                errorCode: "IG0019",
+                subContext: "Config",
+                context: DiagnosticResultContext.Qemu,
+                gravityKo: DiagnosticResultGravity.Info,
+                descriptionKo: "",
+                descriptionOk: "No duplicate names across VMs and CTs",
+                compliance: []);
+        }
+
         // Template checks: config already pre-fetched
         foreach (var item in _resources.Where(a => a.ResourceType == ClusterResourceType.Vm
                                                   && a.VmType == VmType.Qemu
@@ -857,6 +915,40 @@ public partial class DiagnosticEngine
 
     // "host" and "max" hand the guest the features of the physical CPU it runs on.
     internal static bool IsHostCpuType(string cpuType) => cpuType is CpuTypeHost or CpuTypeMax;
+
+    /// <summary>
+    /// Guests whose name is used by another guest (case is ignored, as for host names), each with
+    /// the ids of the others. Guests without a name are left out.
+    /// </summary>
+    internal static Dictionary<long, List<long>> DuplicateGuestNames(IEnumerable<(long VmId, string Name)> guests)
+        => guests.Where(a => !string.IsNullOrWhiteSpace(a.Name))
+                 .GroupBy(a => a.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                 .Where(g => g.Select(a => a.VmId).Distinct().Count() > 1)
+                 .SelectMany(g => g.Select(a => (a.VmId, Others: g.Select(o => o.VmId).Where(o => o != a.VmId).Distinct().Order().ToList())))
+                 .DistinctBy(a => a.VmId)
+                 .ToDictionary(a => a.VmId, a => a.Others);
+
+    // Read-only image file systems (snap packages, mounted ISO) are always full: not a problem.
+    private static readonly HashSet<string> _guestFileSystemTypesSkipped = new(StringComparer.OrdinalIgnoreCase)
+        { "squashfs", "iso9660", "udf", "erofs", "cdfs" };
+
+    /// <summary>
+    /// File systems of a guest worth checking for usage: the ones with a size (pseudo file systems
+    /// report none) that are not read-only images, once per mount point.
+    /// </summary>
+    internal static IReadOnlyList<VmQemuAgentGetFsInfo.ResultInfo> GuestFileSystems(VmQemuAgentGetFsInfo? fsInfo)
+        => [.. (fsInfo?.Result ?? []).Where(a => a.TotalBytes > 0
+                                                 && !string.IsNullOrWhiteSpace(a.MountPoint)
+                                                 && !_guestFileSystemTypesSkipped.Contains(a.Type ?? ""))
+                                     .DistinctBy(a => a.MountPoint)];
+
+    // File systems reported by the guest agent, or null when the agent fails the command (500):
+    // an old or limited agent is not a problem to report. Other failures are left to the caller.
+    private static async Task<VmQemuAgentGetFsInfo?> AgentFsInfoAsync(Task<VmQemuAgentGetFsInfo> call)
+    {
+        try { return await call; }
+        catch (PveResultException ex) when (ex.Result.StatusCode == HttpStatusCode.InternalServerError) { return null; }
+    }
 
     // True when the guest agent answers, false when PVE reports it is not running (500);
     // any other failure (permission, timeout) is left to the caller to report.

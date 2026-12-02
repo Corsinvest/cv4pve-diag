@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Corsinvest.ProxmoxVE.Api;
 using Corsinvest.ProxmoxVE.Api.Extension;
@@ -368,6 +369,40 @@ public partial class DiagnosticEngine
                         ComplianceControls.Nis2Ir.C_6_6,
                     ]);
             }
+            #endregion
+
+            #region APT repositories
+            // The enterprise repositories (Proxmox VE and Ceph) need an active subscription: without
+            // one every 'apt update' fails on them and the node gets no updates from them.
+            // Repository status comes from PVE itself, for both .list and .sources files.
+            if (fetch.Subscription != null
+                && !fetch.Subscription.Status.Equals("active", StringComparison.OrdinalIgnoreCase))
+            {
+                var enterpriseRepos = EnabledStandardRepositories(aptRepositories, "enterprise");
+                CreateResult(
+                    isOk: enterpriseRepos.Count == 0,
+                    id: id,
+                    errorCode: "WN0051",
+                    subContext: "AptRepositories",
+                    context: DiagnosticResultContext.Node,
+                    gravityKo: DiagnosticResultGravity.Warning,
+                    descriptionKo: $"Enterprise repository enabled without an active subscription ({string.Join(", ", enterpriseRepos)}): package updates fail",
+                    descriptionOk: "No enterprise repository enabled on this node without subscription",
+                    compliance: patchControls);
+            }
+
+            // The test repositories carry packages not yet released: not for production nodes.
+            var testRepos = EnabledStandardRepositories(aptRepositories, "test");
+            CreateResult(
+                isOk: testRepos.Count == 0,
+                id: id,
+                errorCode: "WN0052",
+                subContext: "AptRepositories",
+                context: DiagnosticResultContext.Node,
+                gravityKo: DiagnosticResultGravity.Warning,
+                descriptionKo: $"Test repository enabled ({string.Join(", ", testRepos)}): packages not yet released for production are installed with updates",
+                descriptionOk: "No test repository enabled",
+                compliance: []);
             #endregion
 
             #region RrdData
@@ -895,6 +930,27 @@ public partial class DiagnosticEngine
             }
             #endregion
 
+            #region Secure Boot
+            // Without Secure Boot the firmware does not verify the bootloader and the kernel.
+            // boot-info is missing on PVE versions before 8.1: nothing to judge then.
+            var bootInfo = nodeStatus?.BootInfo;
+            if (!string.IsNullOrWhiteSpace(bootInfo?.Mode))
+            {
+                CreateResult(
+                    isOk: bootInfo.Mode == "efi" && bootInfo.Secureboot,
+                    id: id,
+                    errorCode: "IN0006",
+                    subContext: "SecureBoot",
+                    context: DiagnosticResultContext.Node,
+                    gravityKo: DiagnosticResultGravity.Info,
+                    descriptionKo: bootInfo.Mode == "efi"
+                                    ? "Node booted in UEFI mode without Secure Boot: bootloader and kernel are not verified at boot"
+                                    : $"Node booted in '{bootInfo.Mode}' mode: Secure Boot is not available, bootloader and kernel are not verified at boot",
+                    descriptionOk: "Node booted with UEFI Secure Boot",
+                    compliance: []);
+            }
+            #endregion
+
             #region Task history
             // Failed tasks in the last 48 hours (errors=true filters server-side for efficiency)
             var dayTask = new DateTimeOffset(_now.AddDays(-2)).ToUnixTimeSeconds();
@@ -968,6 +1024,8 @@ public partial class DiagnosticEngine
             //    }
             //}
         }
+
+        await CheckCephMessengerAsync(nodeCompareData);
 
         #region Guest NICs vs host bridges
         // Guests on a node, with their config: the input of both bridge checks below.
@@ -1164,6 +1222,89 @@ public partial class DiagnosticEngine
         #endregion
     }
 
+    // Ceph messenger options: cluster (between daemons), service (daemons towards clients) and
+    // client (clients towards daemons). Unset means the Ceph default, "crc secure": crc first.
+    private static readonly string[] _cephMessengerKeys = ["ms-cluster-mode", "ms-service-mode", "ms-client-mode"];
+    private static readonly string[] _cephConfigSections = ["global", "mon", "mgr", "osd", "mds", "client"];
+    private const string CephMessengerDefaultMode = "crc secure";
+
+    private async Task CheckCephMessengerAsync(Dictionary<string, NodeCompareData> nodeCompareData)
+    {
+        // The Ceph configuration is the same for the whole cluster: read it from one node where
+        // the Proxmox VE Ceph packages are installed. No such node: Ceph is not set up here.
+        var cephNode = nodeCompareData.Where(a => a.Value.AptVersions.Any(v => v.Package == "ceph" && v.CurrentState == "Installed"))
+                                      .Select(a => a.Key)
+                                      .Order(StringComparer.Ordinal)
+                                      .FirstOrDefault();
+        if (cephNode == null) { return; }
+
+        var keys = string.Join(";", _cephConfigSections.SelectMany(section => _cephMessengerKeys.Select(key => $"{section}:{key}")));
+        async Task<Dictionary<string, Dictionary<string, string>>> ReadAsync()
+            => (await client.Nodes[cephNode].Ceph.Cfg.Value.Value(keys)).ToModel<Dictionary<string, Dictionary<string, string>>>();
+
+        var values = await ReadAsync().ToSafeSingle(_result, "cluster", DiagnosticResultContext.Cluster, $"Ceph configuration on node '{cephNode}'");
+        if (values == null) { return; }
+
+        // Encryption on the wire needs 'secure' as the first (preferred) mode.
+        var notSecure = CephMessengerModesNotSecure(values);
+        CreateResult(
+            isOk: notSecure.Count == 0,
+            id: "cluster",
+            errorCode: "IC0022",
+            subContext: "Ceph",
+            context: DiagnosticResultContext.Cluster,
+            gravityKo: DiagnosticResultGravity.Info,
+            descriptionKo: $"Ceph messenger does not use secure mode ({string.Join(", ", notSecure)}): Ceph traffic between nodes and clients is not encrypted",
+            descriptionOk: "Ceph messenger uses secure mode for cluster, service and client connections",
+            compliance: []);
+    }
+
+    /// <summary>
+    /// Ceph messenger options whose mode does not start with 'secure', as "section:key=value".
+    /// <paramref name="values"/> is the answer of <c>ceph/cfg/value</c>: section, key, value; a
+    /// key not set in the global section counts as the Ceph default.
+    /// </summary>
+    internal static List<string> CephMessengerModesNotSecure(IReadOnlyDictionary<string, Dictionary<string, string>> values)
+    {
+        // Older PVE versions answer with the names as written ('ms_cluster_mode'): compare them as one.
+        static string Normalize(string name) => name.Replace('_', '-').ToLowerInvariant();
+        var normalized = values.GroupBy(s => Normalize(s.Key))
+                               .ToDictionary(g => g.Key,
+                                             g => g.SelectMany(s => s.Value ?? [])
+                                                   .GroupBy(kv => Normalize(kv.Key))
+                                                   .ToDictionary(k => k.Key, k => k.Last().Value ?? ""));
+
+        static bool IsSecure(string mode) => mode.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
+                                                 .FirstOrDefault()?.Equals("secure", StringComparison.OrdinalIgnoreCase) == true;
+
+        var result = new List<string>();
+        foreach (var section in _cephConfigSections)
+        {
+            var sectionValues = normalized.GetValueOrDefault(section);
+            foreach (var key in _cephMessengerKeys)
+            {
+                var value = sectionValues?.GetValueOrDefault(key);
+                if (value == null && section == "global") { value = CephMessengerDefaultMode; }
+                if (value != null && !IsSecure(value)) { result.Add($"{section}:{key}={value}"); }
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Standard Proxmox repositories (Proxmox VE and Ceph) of the given channel ("enterprise",
+    /// "test") that are configured and enabled on the node, by name. PVE marks them in
+    /// <c>standard-repos</c> by handle: "enterprise", "ceph-squid-enterprise", ...
+    /// </summary>
+    internal static List<string> EnabledStandardRepositories(NodeAptRepositories? repositories, string channel)
+        => [.. (repositories?.StandardRepositories ?? [])
+                .Where(a => a.Status
+                            && !string.IsNullOrWhiteSpace(a.Handle)
+                            && (a.Handle.Equals(channel, StringComparison.OrdinalIgnoreCase)
+                                || a.Handle.EndsWith($"-{channel}", StringComparison.OrdinalIgnoreCase)))
+                .Select(a => string.IsNullOrWhiteSpace(a.Name) ? a.Handle : a.Name)
+                .Order(StringComparer.Ordinal)];
+
     private void CheckNodeRrd(Settings settings, string id, IEnumerable<NodeRrdData> rrdData)
     {
         // No data (the RRD fetch failed, already reported as WG0042) means nothing to check.
@@ -1358,6 +1499,48 @@ public partial class DiagnosticEngine
             // Recurse into nested vdevs (mirrors, raidz groups)
             CheckZfsChildren(id, poolName, grandChildren);
         }
+    }
+
+    /// <summary>
+    /// Names of the raidz and dRAID vdevs (raidz1-0, draid2:4d:1s:8c-0, ...) anywhere in the vdev tree of a pool.
+    /// </summary>
+    internal static List<string> ParityVdevs(IEnumerable<NodeDiskZfsDetail.Child>? children)
+        => [.. (children ?? []).SelectMany(c => (c.Name ?? "").StartsWith("raidz", StringComparison.OrdinalIgnoreCase)
+                                                || (c.Name ?? "").StartsWith("draid", StringComparison.OrdinalIgnoreCase)
+                                                    ? new[] { c.Name! }.Concat(ParityVdevs(c.Children))
+                                                    : ParityVdevs(c.Children))];
+
+    // Pool of a zfspool storage: 'rpool/data' is on pool 'rpool'.
+    internal static string ZfsPoolName(string? storagePool) => (storagePool ?? "").Split('/')[0];
+
+    // A storage restricted to some nodes ('nodes' set) is not used on the others.
+    internal static bool StorageOnNode(string? nodes, string node)
+        => string.IsNullOrWhiteSpace(nodes)
+           || nodes.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).Contains(node, StringComparer.OrdinalIgnoreCase);
+
+    private static readonly Regex _zfsScanDate = new(@"\bon\s+\w{3}\s+(?<month>\w{3})\s+(?<day>\d{1,2})\s+(?<time>\d{1,2}:\d{2}:\d{2})\s+(?<year>\d{4})\s*$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Last completed scrub from the 'scan' line of 'zpool status': true with a date for
+    /// "scrub repaired ... on Sun Nov  9 00:24:08 2025", true with null for "none requested"
+    /// (never scrubbed). False for anything else (resilver, scrub in progress or canceled,
+    /// text not recognized): the age cannot be told.
+    /// </summary>
+    internal static bool TryParseZfsLastScrub(string? scan, out DateTime? lastScrub)
+    {
+        lastScrub = null;
+        var text = (scan ?? "").Trim();
+        if (text.Equals("none requested", StringComparison.OrdinalIgnoreCase)) { return true; }
+        if (!text.StartsWith("scrub repaired", StringComparison.OrdinalIgnoreCase)) { return false; }
+
+        var match = _zfsScanDate.Match(text);
+        if (!match.Success) { return false; }
+
+        var value = $"{match.Groups["month"].Value} {match.Groups["day"].Value} {match.Groups["time"].Value} {match.Groups["year"].Value}";
+        if (!DateTime.TryParseExact(value, "MMM d H:mm:ss yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) { return false; }
+
+        lastScrub = date;
+        return true;
     }
 
     private async Task CheckNodeDiskAsync(PveClient.PveNodes.PveNodeItem nodeApi,
@@ -1564,6 +1747,20 @@ public partial class DiagnosticEngine
             var zfsDetails = await RunParallelAsync(zfsList, zfs => nodeApi.Disks.Zfs[zfs.Name].GetAsync()
                                                                            .ToSafeSingle(_result, id, DiagnosticResultContext.Node,
                                                                                          $"ZFS pool '{zfs.Name}' on node '{fetch.Item.Node}'"));
+
+            // ZFS storages and the guest disks on them, for the raidz check (IN0005).
+            var zfsStorages = (await GetStorageConfigAsync() ?? []).Where(a => a.Type == "zfspool"
+                                                                             && !a.Disable
+                                                                             && StorageOnNode(a.Nodes, fetch.Item.Node))
+                                                                   .ToList();
+            var guestStorages = _resources.Where(a => a.ResourceType == ClusterResourceType.Vm
+                                                      && a.Node == fetch.Item.Node
+                                                      && _vmConfigs.ContainsKey(a.VmId))
+                                          .SelectMany(a => _vmConfigs[a.VmId].Disks
+                                                                .Where(d => !d.IsUnused && !string.IsNullOrWhiteSpace(d.Storage))
+                                                                .Select(d => (a.VmId, d.Storage)))
+                                          .ToList();
+
             foreach (var (zfs, detail) in zfsList.Zip(zfsDetails))
             {
                 if (detail == null) { continue; }
@@ -1585,6 +1782,51 @@ public partial class DiagnosticEngine
 
                 // vdev state check: recurse through children
                 CheckZfsChildren(id, zfs.Name, detail.Children);
+
+                // raidz (and dRAID) vdevs give about the random I/O of one disk: fine for bulk
+                // data, slow for the small random writes of VM and CT disks.
+                var poolStorages = zfsStorages.Where(a => ZfsPoolName(a.Pool) == zfs.Name)
+                                              .Select(a => a.Storage)
+                                              .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var poolGuests = guestStorages.Where(a => poolStorages.Contains(a.Storage))
+                                              .Select(a => a.VmId)
+                                              .Distinct()
+                                              .Order()
+                                              .ToList();
+                if (poolGuests.Count > 0)
+                {
+                    var raidzVdevs = ParityVdevs(detail.Children);
+                    CreateResult(
+                        isOk: raidzVdevs.Count == 0,
+                        id: id,
+                        errorCode: "IN0005",
+                        subContext: "Zfs",
+                        context: DiagnosticResultContext.Node,
+                        gravityKo: DiagnosticResultGravity.Info,
+                        descriptionKo: $"ZFS pool '{zfs.Name}' holds disks of guest(s) {string.Join(", ", poolGuests)} on raidz vdev(s) ({string.Join(", ", raidzVdevs)}): random I/O is about that of a single disk, mirrors suit VM workloads better",
+                        descriptionOk: $"ZFS pool '{zfs.Name}' holding guest disks has no raidz vdev",
+                        compliance: []);
+                }
+
+                // A scrub reads every block and repairs silent corruption from the redundant copy.
+                // Not parsed (resilver, scrub running or canceled, unknown text): nothing to judge.
+                if (settings.Node.NodeStorage.ScrubMaxAgeDays > 0
+                    && TryParseZfsLastScrub(detail.Scan, out var lastScrub))
+                {
+                    var scrubAgeDays = lastScrub == null ? (int?)null : (int)(_now - lastScrub.Value).TotalDays;
+                    CreateResult(
+                        isOk: scrubAgeDays <= settings.Node.NodeStorage.ScrubMaxAgeDays,
+                        id: id,
+                        errorCode: "WN0053",
+                        subContext: "Zfs",
+                        context: DiagnosticResultContext.Node,
+                        gravityKo: DiagnosticResultGravity.Warning,
+                        descriptionKo: lastScrub == null
+                                        ? $"ZFS pool '{zfs.Name}' has never been scrubbed: silent data corruption is not found and repaired"
+                                        : $"ZFS pool '{zfs.Name}' last scrub {lastScrub:yyyy-MM-dd} is {scrubAgeDays} days old: silent data corruption is not found and repaired",
+                        descriptionOk: $"ZFS pool '{zfs.Name}' last scrub {lastScrub:yyyy-MM-dd}",
+                        compliance: _storageIntegrityControls);
+                }
             }
         }
         #endregion
