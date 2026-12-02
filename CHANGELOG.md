@@ -2,6 +2,28 @@
 
 ---
 
+## [Unreleased]
+
+### New checks
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `WG0044` | Warning | VM or container stopped while start on boot is enabled (HA-managed guests and hibernated VMs left out) |
+| `WG0045`/`CG0045` | Warning/Critical | A file system inside a VM is almost full, as reported by the QEMU guest agent |
+| `IG0018` | Info | Container with a mount point on a host directory or device: it cannot be snapshotted, also by AutoSnap |
+| `IG0019` | Info | Two or more guests have the same name |
+| `IN0005` | Info | ZFS pool with raidz vdevs holds VM or container disks: mirrors give much better random I/O |
+| `IN0006` | Info | Node booted without UEFI Secure Boot (Proxmox VE 8.1 and later) |
+| `WN0051` | Warning | Enterprise repository enabled on a node without an active subscription: updates fail |
+| `WN0052` | Warning | Test repository enabled |
+| `WN0053` | Warning | ZFS pool never scrubbed, or last scrub older than 35 days |
+| `IC0022` | Info | Ceph network traffic not encrypted (messenger not in `secure` mode) |
+
+- `WG0045`/`CG0045`: new setting `Qemu.GuestFileSystem`, `90` / `95` by default. One more API call for each running VM whose guest agent answers; read-only images (snap packages, mounted ISO) are left out, and an agent that cannot answer the request is not reported
+- `IN0005` and `WN0053` read the detail of each ZFS pool, so they run only with `Node.NodeStorage.ZfsDetail` (on in the `--full` profile). New setting `Node.NodeStorage.ScrubMaxAgeDays`, `35` by default, `0` turns `WN0053` off. A pool that is being scrubbed or resilvered is not judged
+- `IC0022` runs only when the Proxmox VE Ceph packages are installed on a node, and needs `Sys.Audit` on `/`. A setting left out counts as the Ceph default, `crc secure`
+- `WN0051` and `WN0052` read the repository list of Proxmox VE, for both the classic `.list` and the new `.sources` files
+
 ## [2.9.0] - 2026-11-30
 
 ### CVE of the Debian packages: `CN0049`, `WN0049`, `WN0050`, `IN0050`

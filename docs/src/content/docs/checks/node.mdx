@@ -19,6 +19,8 @@ Checks run on every node of the cluster. Cross-node checks compare each node wit
 | `IN0001` | Update | <Severity level="Info" /> | Packages available for update |
 | `WN0012` | Update | <Severity level="Warning" /> | Packages with APT priority `important` available for update |
 | `WN0013` | Reboot | <Severity level="Warning" /> | A newer kernel is installed than the one running: reboot needed |
+| `WN0051` | AptRepositories | <Severity level="Warning" /> | Enterprise repository (Proxmox VE or Ceph) enabled on a node without an active subscription: updates fail |
+| `WN0052` | AptRepositories | <Severity level="Warning" /> | Test repository (`pvetest` or Ceph test) enabled |
 | `WN0042`/`CN0042` | CVE | <Severity level="Warning/Critical" /> | A known CVE affects the installed Proxmox VE version |
 | `WN0049`/`CN0049` | CVE | <Severity level="Warning/Critical" /> | A pending update of a Debian package fixes CVEs (Debian Security Tracker); Critical when one of them is in the CISA KEV catalog |
 | `IN0050`/`WN0050` | CVE | <Severity level="Info/Warning" /> | A Debian package with a pending update has CVEs that Debian has not fixed yet (`unimportant` ones left out); Warning when one of them is in the CISA KEV catalog |
@@ -46,6 +48,7 @@ Checks run on every node of the cluster. Cross-node checks compare each node wit
 | `WN0023` | Certificates | <Severity level="Warning" /> | TLS certificate expires within 30 days |
 | `IN0004` | Certificates | <Severity level="Info" /> | Web UI (port 8006) uses the default Proxmox certificate or a self-signed one |
 | `IN0002` | IOMMU | <Severity level="Info" /> | IOMMU disabled: PCI passthrough will not work |
+| `IN0006` | SecureBoot | <Severity level="Info" /> | Node booted without UEFI Secure Boot, or in legacy BIOS mode (PVE 8.1+) |
 
 ## Network
 
@@ -74,7 +77,11 @@ Checks run on every node of the cluster. Cross-node checks compare each node wit
 | `CN0012` | Zfs | <Severity level="Critical" /> | A disk of a ZFS pool is degraded, faulted, removed or unavailable (hot spares excluded) |
 | `WN0025` | Zfs | <Severity level="Warning" /> | ZFS pool vdev has accumulated read/write/checksum errors |
 | `WN0024` | Zfs | <Severity level="Warning" /> | ZFS pool reports errors |
+| `IN0005` | Zfs | <Severity level="Info" /> | ZFS pool with raidz (or dRAID) vdevs holds VM/CT disks: random I/O of a raidz vdev is about that of one disk, mirrors are recommended for guests |
+| `WN0053` | Zfs | <Severity level="Warning" /> | ZFS pool never scrubbed, or last scrub older than configured days |
 | `WN0026`/`CN0026` | LvmThin | <Severity level="Warning/Critical" /> | LVM-thin metadata usage is high: full metadata causes data corruption |
+
+`CN0012`, `WN0024`, `WN0025`, `IN0005` and `WN0053` read the detail of each pool: they run only with `Node.NodeStorage.ZfsDetail` (see [Settings](/cv4pve-diag/settings/#node)).
 
 ## Replication and tasks
 

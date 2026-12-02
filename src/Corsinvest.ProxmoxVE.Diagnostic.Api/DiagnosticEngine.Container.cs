@@ -189,6 +189,22 @@ public partial class DiagnosticEngine
                     descriptionOk: "Container has no raw lxc.* config entries",
                     compliance: containerIsolationControls);
                 #endregion
+
+                #region Bind and device mount points
+                // A mount point on a host directory or device is not a storage volume: PVE cannot
+                // snapshot it, so no snapshot of the container can be taken.
+                var hostMountPoints = HostMountPoints(lxc);
+                CreateResult(
+                    isOk: hostMountPoints.Count == 0,
+                    id: id,
+                    errorCode: "IG0018",
+                    subContext: "Snapshot",
+                    context: DiagnosticResultContext.Lxc,
+                    gravityKo: DiagnosticResultGravity.Info,
+                    descriptionKo: $"Container has bind or device mount points ({string.Join(", ", hostMountPoints)}): snapshots cannot be taken, also by AutoSnap",
+                    descriptionOk: "Container has no bind or device mount points",
+                    compliance: []);
+                #endregion
             }
 
             await CheckCommonVmAsync(settings,
@@ -205,6 +221,16 @@ public partial class DiagnosticEngine
                                      _backupStoragesByNode.GetValueOrDefault(item.Node, []));
         }
     }
+
+    /// <summary>
+    /// Mount points (<c>mpN</c>) of a container that are a host directory (bind mount) or a host
+    /// device rather than a volume of a storage.
+    /// </summary>
+    internal static IReadOnlyList<string> HostMountPoints(VmConfigLxc config)
+        => [.. config.DisksAll.Where(d => d.Id.StartsWith("mp", StringComparison.OrdinalIgnoreCase)
+                                          && (d.Passthrough || !string.IsNullOrWhiteSpace(d.MountSourcePath)))
+                              .Select(d => d.Id)
+                              .Order()];
 
     /// <summary>
     /// Raw <c>lxc.*</c> entries of a container config. The API returns them as a list of

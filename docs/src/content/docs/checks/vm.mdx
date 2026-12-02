@@ -19,6 +19,8 @@ Checks run on every QEMU virtual machine. Templates are skipped, except for `WG0
 | `WG0001` | OS | <Severity level="Warning" /> | VM OS type is not configured (or left as Other) |
 | `WG0002` | OSNotMaintained | <Severity level="Warning" /> | Guest OS has reached end of life |
 | `WG0016` | StartOnBoot | <Severity level="Warning" /> | VM will not start automatically after host reboot |
+| `WG0044` | StartOnBoot | <Severity level="Warning" /> | VM is stopped but has start on boot enabled (HA-managed and hibernated VMs excluded) |
+| `IG0019` | Config | <Severity level="Info" /> | Another VM or CT has the same name (case ignored) |
 | `IG0011` | Protection | <Severity level="Info" /> | VM protection flag not set |
 
 ## Guest agent
@@ -97,6 +99,7 @@ Checks run on every QEMU virtual machine. Templates are skipped, except for `WG0
 | `CG0003` | Tasks | <Severity level="Critical" /> | Failed tasks found in the last 48 hours |
 | `WG0025`/`CG0025` | Usage | <Severity level="Warning/Critical" /> | CPU usage above configured threshold |
 | `WG0026`/`CG0026` | Usage | <Severity level="Warning/Critical" /> | Memory usage above configured threshold |
+| `WG0045`/`CG0045` | Usage | <Severity level="Warning/Critical" /> | A file system inside the VM, as reported by the guest agent, is above the configured usage threshold (running VMs with a responding agent; read-only images such as snap packages and ISO excluded) |
 | `WG0027`/`CG0027`, `WG0028`/`CG0028` | Usage | <Severity level="Warning/Critical" /> | Network throughput above configured threshold |
 | `WG0029`/`CG0029` | Pressure | <Severity level="Warning/Critical" /> | Linux PSI CPU pressure above threshold (PVE 9.0+) |
 | `WG0030`/`CG0030` | Pressure | <Severity level="Warning/Critical" /> | Linux PSI I/O full pressure above threshold (PVE 9.0+) |
