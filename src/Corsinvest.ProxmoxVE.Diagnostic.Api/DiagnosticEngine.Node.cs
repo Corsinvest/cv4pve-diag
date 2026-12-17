@@ -1822,8 +1822,8 @@ public partial class DiagnosticEngine
                         context: DiagnosticResultContext.Node,
                         gravityKo: DiagnosticResultGravity.Warning,
                         descriptionKo: lastScrub == null
-                                        ? $"ZFS pool '{zfs.Name}' has never been scrubbed: silent data corruption is not found and repaired"
-                                        : $"ZFS pool '{zfs.Name}' last scrub {lastScrub:yyyy-MM-dd} is {scrubAgeDays} days old: silent data corruption is not found and repaired",
+                                        ? $"ZFS pool '{zfs.Name}' has never been scrubbed: silent data corruption goes undetected"
+                                        : $"ZFS pool '{zfs.Name}' last scrub {lastScrub:yyyy-MM-dd} is {scrubAgeDays} days old: silent data corruption goes undetected until the next scrub",
                         descriptionOk: $"ZFS pool '{zfs.Name}' last scrub {lastScrub:yyyy-MM-dd}",
                         compliance: _storageIntegrityControls);
                 }
